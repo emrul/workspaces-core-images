@@ -217,6 +217,10 @@ fi
 install -d -m 0700 -o "$KASM_OS_USER" -g "$KASM_OS_GROUP" "/run/user/$KASM_OS_UID"
 echo "XDG_RUNTIME_DIR=/run/user/$KASM_OS_UID" >> /tmp/kasm-dbus.env
 chmod 0644 /tmp/kasm-dbus.env
+# The same session environment at the path later kasm-setup releases write it
+# (/run/kasm/desktop.env), which units written against them read
+# (EnvironmentFile=/run/kasm/desktop.env: Portal's session units).
+install -m 0644 /tmp/kasm-dbus.env /run/kasm/desktop.env
 
 # 4) TLS cert: bake-time copy with operator override.
 cert_src=${KASM_TLS_CERT_PATH:-/etc/kasm/self-default.pem}
