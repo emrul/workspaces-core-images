@@ -195,8 +195,11 @@ fi
 # xfconfd / xfsettingsd autostart breaks if the bus belongs to a
 # different uid. Mirrors what OOTB's vnc_startup.sh does
 # (`export $(dbus-launch)` after the su to kasm-user, line 33).
+# The bus hands its environment to every service it activates (portals, PipeWire
+# clients): start it with the runtime dir created in 3b already set.
+install -d -m 0700 -o "$KASM_OS_USER" -g "$KASM_OS_GROUP" "/run/user/$KASM_OS_UID"
 if command -v dbus-launch >/dev/null 2>&1; then
-    su -s /bin/sh "$KASM_OS_USER" -c '
+    XDG_RUNTIME_DIR="/run/user/$KASM_OS_UID" su -s /bin/sh "$KASM_OS_USER" -c '
         dbus-launch --sh-syntax \
         | sed -n "s/^\(DBUS_SESSION_BUS_ADDRESS\|DBUS_SESSION_BUS_PID\)=\\(.*\\);$/\\1=\\2/p"
     ' > /tmp/kasm-dbus.env
