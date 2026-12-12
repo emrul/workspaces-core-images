@@ -21,7 +21,7 @@
 # store (/var/lib/containers) or in an image layer.
 #
 # Env:
-#   NIX_BASE_SRC_UBUNTU / _FEDORA / _ALPINE / _RESOLUTE
+#   NIX_BASE_SRC_UBUNTU / _FEDORA / _ALPINE / _RESOLUTE / _STONKING
 #                       override any distro's source image. Set _UBUNTU to
 #                       `ubuntu:24.04` to fall back off RapidFort.
 #   RF_REGISTRY         registry to authenticate against (default quay.io)
@@ -66,6 +66,7 @@ base_src_image() {
     fedora)   echo "${NIX_BASE_SRC_FEDORA:-fedora:42}" ;;
     alpine)   echo "${NIX_BASE_SRC_ALPINE:-alpine:3.21}" ;;
     resolute) echo "${NIX_BASE_SRC_RESOLUTE:-ubuntu:26.04}" ;;
+    stonking) echo "${NIX_BASE_SRC_STONKING:-ubuntu:26.10}" ;;
     *) return 1 ;;
   esac
 }

@@ -87,6 +87,9 @@ base_row() {
     # built INCLUDE_KASMVNC=0 and the nix finish BAKES the Nix KasmVNC closure in
     # (see the resolute branch in build_one). DISTRO=ubuntu (shares src/ubuntu).
     resolute) echo "$(base_src_image resolute)|dockerfile-kasm-core-ubuntu-resolute|localhost/kasm-core-ubuntu-resolute:dev|ubuntu|bg_kasm.png|dockerfile-nix-ubuntu-resolute|localhost/nix-ubuntu-resolute:dev" ;;
+    # Stonking (26.10): resolute's recipe on ubuntu:26.10 (the GNOME single-compositor
+    # base). Same core args and Nix bake as resolute.
+    stonking) echo "$(base_src_image stonking)|dockerfile-kasm-core-ubuntu-stonking|localhost/kasm-core-ubuntu-stonking:dev|ubuntu|bg_kasm.png|dockerfile-nix-ubuntu-stonking|localhost/nix-ubuntu-stonking:dev" ;;
     *) return 1 ;;
   esac
 }
@@ -118,9 +121,9 @@ EOF
   # recorder, webcam, gamepad). printer/smartcard stay on OS packages (system
   # daemons — cupsd / pcscd — that Nix-packaging the binary alone can't retire).
   core_extra=()
-  [ "${d}" = resolute ] && core_extra=(--build-arg INCLUDE_KASMVNC=0 --build-arg INCLUDE_PROFILE_SYNC=0 \
+  case "${d}" in resolute|stonking) core_extra=(--build-arg INCLUDE_KASMVNC=0 --build-arg INCLUDE_PROFILE_SYNC=0 \
       --build-arg INCLUDE_AUDIO_INPUT=0 --build-arg INCLUDE_RECORDER=0 \
-      --build-arg INCLUDE_WEBCAM=0 --build-arg INCLUDE_GAMEPAD=0)
+      --build-arg INCLUDE_WEBCAM=0 --build-arg INCLUDE_GAMEPAD=0) ;; esac
   # Explicit `|| return 1` so a failed build propagates even under the caller's
   # `set +e` (the retry subshell) — otherwise a core-build failure would fall
   # through to the nix build and be masked as success.
@@ -170,8 +173,8 @@ EOF
   # still for weeks while nixpkgs ships CVE fixes daily, and comparing only the
   # digest froze the catalogue at a three-month-old nixpkgs. nix-base-check.sh
   # compares it against the resolved [nixpkgs].ref.
-  if [ "${d}" = resolute ]; then
-    # resolute's nix finish BAKES the Nix KasmVNC closure into the core (no
+  if [ "${d}" = resolute ] || [ "${d}" = stonking ]; then
+    # resolute's (and stonking's) nix finish BAKES the Nix KasmVNC closure into the core (no
     # per-distro .deb). nix-bake-closure runs nix in a nixos/nix container (DIND
     # has no host nix), staging the closure into a WRITABLE tmp context (/work is
     # ro). NIX_STAGE_VOLUME (a persistent /nix podman volume) warms the cache if set.
@@ -186,7 +189,7 @@ EOF
       --base "${coretag}" --tag "${nixtag}" --store-id services \
       --pkg kasmvnc --pkg profile_sync --pkg audio_input \
       --pkg recorder --pkg webcam --pkg gamepad --pkg jq \
-      --dockerfile "${KASM_REPO}/dockerfile-nix-ubuntu-resolute" \
+      --dockerfile "${KASM_REPO}/${nixdf}" \
       --overlay "${KASM_REPO}/bin/nix-kasm-overlay" \
       ${NIXPKGS_REV:+--nixpkgs-rev "${NIXPKGS_REV}"} \
       --context "${ctx}" \

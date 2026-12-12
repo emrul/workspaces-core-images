@@ -67,7 +67,7 @@ while IFS= read -r f; do
     # feed EVERY distro core/nix base. ubuntu is the app base → apps rebuild +
     # freshness guard. Matched before the general src/ubuntu/* case below.
     src/common/*|src/ubuntu/install/nix/scripts/*|src/ubuntu/install/nix/units/*)
-      all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu fedora alpine resolute" ;;
+      all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu fedora alpine resolute stonking" ;;
     # ubuntu base dockerfiles → ubuntu base + apps rebuild.
     dockerfile-kasm-core-minimal|dockerfile-nix-ubuntu)
       all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu" ;;
@@ -78,9 +78,13 @@ while IFS= read -r f; do
     dockerfile-kasm-core-alpine|dockerfile-nix-alpine|src/alpine/*)
       BASES_AFFECTED="${BASES_AFFECTED} alpine" ;;
     # resolute base dockerfiles → ONLY the resolute base (apps are noble-based).
-    # The bake helper itself is a resolute-base input too.
-    dockerfile-kasm-core-ubuntu-resolute|dockerfile-nix-ubuntu-resolute|bin/nix-bake-closure)
+    # (stonking, the 26.10 base, has its own pair below; the bake helper is an input of both.)
+    dockerfile-kasm-core-ubuntu-resolute|dockerfile-nix-ubuntu-resolute)
       BASES_AFFECTED="${BASES_AFFECTED} resolute" ;;
+    dockerfile-kasm-core-ubuntu-stonking|dockerfile-nix-ubuntu-stonking)
+      BASES_AFFECTED="${BASES_AFFECTED} stonking" ;;
+    bin/nix-bake-closure)
+      BASES_AFFECTED="${BASES_AFFECTED} resolute stonking" ;;
     # Build/assembly-only shared files — whole catalog, but the base image
     # content is unchanged, so NOT base-affected.
     bin/build-nix-store-volume|bin/nix-crane-assemble|bin/nix-profiles.toml|\
@@ -102,7 +106,7 @@ while IFS= read -r f; do
     bin/nix-kasm-overlay/overlay.nix|bin/nix-kasm-overlay/lib/*)
       # overlay.nix also defines the maltego wrapper + imports the 4 OSINT
       # derivations, so tracelabs is affected alongside chrome/vivaldi.
-      apps="${apps} chrome vivaldi tracelabs"; BASES_AFFECTED="${BASES_AFFECTED} resolute" ;;
+      apps="${apps} chrome vivaldi tracelabs"; BASES_AFFECTED="${BASES_AFFECTED} resolute stonking" ;;
     # These Nix-packaged services are BASE components (baked into the resolute
     # base via nix-bake-closure), NOT catalog apps — a pin/package change
     # rebuilds the resolute base, not an app profile. Matched before the generic
@@ -110,14 +114,14 @@ while IFS= read -r f; do
     bin/nix-kasm-overlay/pkgs/kasmvnc/*|bin/nix-kasm-overlay/pkgs/profile_sync/*|\
     bin/nix-kasm-overlay/pkgs/audio_input/*|bin/nix-kasm-overlay/pkgs/recorder/*|\
     bin/nix-kasm-overlay/pkgs/webcam/*|bin/nix-kasm-overlay/pkgs/gamepad/*)
-      BASES_AFFECTED="${BASES_AFFECTED} resolute" ;;
+      BASES_AFFECTED="${BASES_AFFECTED} resolute stonking" ;;
     # kasm-session-runtime and its sidebar live in [base] (bin/nix-profiles.toml)
     # of EVERY nix base, not just resolute, so a pin bump is a base change for
     # all of them -- and every app profile stacks on a base. Without this arm a
     # pin-only bump fell through to the generic pkgs case below as a
     # nonexistent app profile and rebuilt nothing.
     bin/nix-kasm-overlay/pkgs/kasm-session-runtime/*|bin/nix-kasm-overlay/pkgs/kasm-ai-runtime-sidebar/*)
-      all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu fedora alpine resolute" ;;
+      all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu fedora alpine resolute stonking" ;;
     # TraceLabs OSINT overlay tools (design §4) are NOT standalone profiles —
     # they're members of the `tracelabs` desktop profile. A pkg change must
     # rebuild tracelabs, not a same-named profile that doesn't exist. Matched
@@ -132,7 +136,7 @@ while IFS= read -r f; do
     # an ubuntu base rebuild + app rebuild. Comes AFTER the nix/<app> case above so
     # per-app wiring stays app-scoped.
     src/ubuntu/*)
-      all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu resolute" ;;
+      all=1; BASE_AFFECTED=1; BASES_AFFECTED="${BASES_AFFECTED} ubuntu resolute stonking" ;;
     # Everything else (docs, .gitlab-ci.yml, other ci-scripts, the updater,
     # overlay manifest/README) — not image content.
     *) : ;;

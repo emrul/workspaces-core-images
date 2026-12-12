@@ -48,6 +48,7 @@ localhost/kasm-core-ubuntu-noble-minimal:dev|kasm-core-ubuntu-minimal
 localhost/nix-fedora:dev|kasm-core-fedora
 localhost/nix-alpine:dev|kasm-core-alpine
 localhost/nix-ubuntu-resolute:dev|kasm-core-ubuntu-resolute
+localhost/nix-ubuntu-stonking:dev|kasm-core-ubuntu-stonking
 "
 
 in_filter() { [ -z "${FILTER}" ] && return 0; local x; for x in ${FILTER}; do [ "${x}" = "$1" ] && return 0; done; return 1; }

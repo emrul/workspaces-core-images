@@ -13,6 +13,11 @@ elif [ "${DISTRO}" == "opensuse" ]; then
 else
   apt-get update
   apt-get install -y openssl
+  # Kasm's prebuilt squid links libcrypto.so.3. Ubuntu 26.10 moved to OpenSSL 4
+  # (libcrypto.so.4) and ships the 3.x runtime as libssl3t64; install it there.
+  if ! ldconfig -p | grep -q 'libcrypto\.so\.3 '; then
+    apt-get install -y libssl3t64
+  fi
 fi
 
 # Intall squid

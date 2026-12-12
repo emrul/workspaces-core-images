@@ -52,7 +52,7 @@ src_of() { base_src_image "$1"; }
 if [ "${CHECK_UPSTREAM}" = "1" ]; then
   registry_auth_setup || echo "[base-check] registry auth unavailable — private sources will read as unresolved" >&2
 fi
-nix_of() { case "$1" in ubuntu) echo localhost/nix-ubuntu:dev ;; fedora) echo localhost/nix-fedora:dev ;; alpine) echo localhost/nix-alpine:dev ;; resolute) echo localhost/nix-ubuntu-resolute:dev ;; esac; }
+nix_of() { case "$1" in ubuntu) echo localhost/nix-ubuntu:dev ;; fedora) echo localhost/nix-fedora:dev ;; alpine) echo localhost/nix-alpine:dev ;; resolute) echo localhost/nix-ubuntu-resolute:dev ;; stonking) echo localhost/nix-ubuntu-stonking:dev ;; esac; }
 
 # The nixpkgs rev the base SHOULD have been built from. A base is a nix store
 # closure as much as it is a distro image, and the two go stale independently:
