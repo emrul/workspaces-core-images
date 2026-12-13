@@ -77,6 +77,13 @@ done
 D=/run/opengl-driver
 if [ -n "${nvsrc}" ] && [ ! -e "${D}/lib/libEGL_nvidia.so.0" ]; then
     mkdir -p "${D}/lib" "${D}/share/glvnd/egl_vendor.d" "${D}/share/vulkan/icd.d"
+    # A /run that outlives a host driver upgrade (disk-backed, kept across a
+    # restart) still holds the old version's links (libnvidia-*.so.580.x,
+    # libcuda.so.580.x), dangling: ln -sfn replaces only the names the new
+    # driver has. Clear the dangling ones before publishing.
+    if [ "${publish_mode}" = link ]; then
+        find "${D}/lib" -xtype l -delete 2>/dev/null || true
+    fi
     # libnvcuvid is NVDEC, and libnvidia-encode links it: without it neither
     # NVENC nor NVDEC loads for a Nix program, whose loader finds the driver
     # only here (Portal's host on the GNOME image, RTX 3090, 2026-12-13).
@@ -103,6 +110,10 @@ fi
 m32=/usr/lib/i386-linux-gnu
 D32=/run/opengl-driver-32
 if [ -d "${m32}/dri" ] && [ ! -e "${D32}/lib/libGLX_mesa.so.0" ]; then
+    # As for the 64-bit driver: drop links left dangling by a Mesa upgrade.
+    if [ "${publish_mode}" = link ]; then
+        find "${D32}" -xtype l -delete 2>/dev/null || true
+    fi
     mkdir -p "${D32}/lib/dri" "${D32}/share/glvnd/egl_vendor.d"
     copy_real "${D32}/lib" "${m32}" \
         'libEGL.so*' 'libEGL_mesa.so*' 'libGLX.so*' 'libGLX_mesa.so*' \
