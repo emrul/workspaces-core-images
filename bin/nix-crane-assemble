@@ -361,11 +361,15 @@ assemble_app() {
     # Stamped so the requirement travels with the artifact — a consumer can read
     # it off the image instead of knowing it. "chrome" is the ordinary case.
     lbl_sec="$(app_label "${p}" 7)"
+    # col 8: "copy" when the profile needs the GPU driver copied, not linked,
+    # into /run/opengl-driver{,-32} (nix-profiles.toml gpu_driver; nix-gpu-setup).
+    local lbl_gpu; lbl_gpu="$(app_label "${p}" 8)"
     local mut=( --env "NIX_APP_PROFILES=${p}" --label "dev.kasm.nix.app=${p}" )
     [[ -n "${lbl_ref}" ]]  && mut+=( --label "dev.kasm.nix.ref=${lbl_ref}" )
     [[ -n "${lbl_rev}" ]]  && mut+=( --label "dev.kasm.nix.rev=${lbl_rev}" )
     [[ -n "${lbl_sp}" ]]   && mut+=( --label "dev.kasm.nix.store-path=${lbl_sp}" )
     [[ -n "${lbl_sec}" ]]  && mut+=( --label "dev.kasm.seccomp.profile=${lbl_sec}" )
+    [[ "${lbl_gpu}" == copy ]] && mut+=( --env "NIX_GPU_DRIVER_COPY=1" )
     [[ -n "${BASE_REV}" ]] && mut+=( --label "dev.kasm.nix.base-rev=${BASE_REV}" )
     [[ -n "${BUILT_AT}" ]] && mut+=( --label "dev.kasm.nix.built-at=${BUILT_AT}" )
     [[ -n "${GIT_SHA}" ]]  && mut+=( --label "org.opencontainers.image.revision=${GIT_SHA}" )
@@ -507,7 +511,7 @@ if [[ -n "${RESOLUTE_APPS}" ]] && resolute_ready; then
     # Provenance labels mirror the per-app path (config-only; store blobs dedupe).
     r_ref_lbl="$(app_label "${p}" 2)"; r_rev_lbl="$(app_label "${p}" 3)"
     r_sp_lbl="$(app_label "${p}" 4)"; r_ver_lbl="$(app_label "${p}" 5)"
-    r_sec_lbl="$(app_label "${p}" 7)"
+    r_sec_lbl="$(app_label "${p}" 7)"; r_gpu_lbl="$(app_label "${p}" 8)"
     r_mut=( --env "NIX_APP_PROFILES=${p}" --label "dev.kasm.nix.app=${p}" \
             --label "dev.kasm.nix.base-model=resolute-multi-store" \
             --label "dev.kasm.nix.store-id=${id}" )
@@ -515,6 +519,7 @@ if [[ -n "${RESOLUTE_APPS}" ]] && resolute_ready; then
     [[ -n "${r_rev_lbl}" ]] && r_mut+=( --label "dev.kasm.nix.rev=${r_rev_lbl}" )
     [[ -n "${r_sp_lbl}" ]]  && r_mut+=( --label "dev.kasm.nix.store-path=${r_sp_lbl}" )
     [[ -n "${r_sec_lbl}" ]] && r_mut+=( --label "dev.kasm.seccomp.profile=${r_sec_lbl}" )
+    [[ "${r_gpu_lbl}" == copy ]] && r_mut+=( --env "NIX_GPU_DRIVER_COPY=1" )
     [[ -n "${BUILT_AT}" ]]  && r_mut+=( --label "dev.kasm.nix.built-at=${BUILT_AT}" )
     [[ -n "${GIT_SHA}" ]]   && r_mut+=( --label "org.opencontainers.image.revision=${GIT_SHA}" )
     [[ -n "${r_ver_lbl}" ]] && r_mut+=( --label "org.opencontainers.image.version=${r_ver_lbl}" )

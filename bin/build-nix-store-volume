@@ -356,7 +356,7 @@ DEFAULT_REF="$(jq -r '.nixpkgs.ref' "${STAGE_IN}/profiles.json")"
 # volume's profiles (nix profile install appends → "already provides" errors);
 # every profile is therefore reset before install (reset_profile below).
 REFMAP="${STAGE_IN}/refmap.tsv"        # cache: <orig-ref>\t<rev>
-APPLABELS="${STAGE_IN}/applabels.tsv"  # per-app: name\tref\trev\tstorepath\tversion\tinputKey\tseccomp
+APPLABELS="${STAGE_IN}/applabels.tsv"  # per-app: name\tref\trev\tstorepath\tversion\tinputKey\tseccomp\tgpu_driver
 : > "${REFMAP}"
 : > "${APPLABELS}"
 
@@ -365,6 +365,9 @@ APPLABELS="${STAGE_IN}/applabels.tsv"  # per-app: name\tref\trev\tstorepath\tver
 # WITH the artifact instead of being remembered in the registry. Absent = the
 # ordinary chrome profile.
 seccomp_for() { jq -r --arg p "$1" '.profiles[$p].seccomp // "chrome"' "${STAGE_IN}/profiles.json"; }
+# gpu_driver_for <profile>: "copy" when the profile's apps need the driver copied
+# into /run/opengl-driver{,-32} (nix-profiles.toml gpu_driver), else empty.
+gpu_driver_for() { jq -r --arg p "$1" '.profiles[$p].gpu_driver // ""' "${STAGE_IN}/profiles.json"; }
 
 # resolve_rev <ref> → concrete rev (github .locked.rev, else .locked.narHash).
 # Cached in REFMAP. Empty (offline / unresolvable) degrades gracefully.
@@ -694,8 +697,8 @@ while IFS= read -r p; do
       p_sp="$(readlink -f "${KASM_PROFILE_DIR}/$p" 2>/dev/null || true)"
       p_ver="$(jq -r --arg a "$p" '.apps[$a].version // ""' \
                  "${OUTPUT_IN}/labels.prev.json" 2>/dev/null || true)"
-      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$p" "$p_ref_orig" "$p_rev" "$p_sp" "$p_ver" "$p_key" "$(seccomp_for "$p")" >> "${APPLABELS}"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$p" "$p_ref_orig" "$p_rev" "$p_sp" "$p_ver" "$p_key" "$(seccomp_for "$p")" "$(gpu_driver_for "$p")" >> "${APPLABELS}"
       continue
     fi
   fi
@@ -731,8 +734,8 @@ while IFS= read -r p; do
                             eval --raw --impure $P_OVERRIDE "${p_first}.version" \
                             2>/dev/null || true)" ;;
     esac
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$p" "$p_ref_orig" "$p_rev" "$p_sp" "$p_ver" "$p_key" "$(seccomp_for "$p")" >> "${APPLABELS}"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$p" "$p_ref_orig" "$p_rev" "$p_sp" "$p_ver" "$p_key" "$(seccomp_for "$p")" "$(gpu_driver_for "$p")" >> "${APPLABELS}"
   else
     echo "[inner] WARN profile install FAILED: $p — skipping (catalog continues)" >&2
     echo "$p" >> "${STAGE_IN}/failed.txt"
@@ -1175,6 +1178,7 @@ if [ "${EMIT_APP_IMAGES:-0}" = "1" ]; then
       # these entries; never wipe /nix (the base may bootstrap from it).
       echo "RUN rm -rf /nix/store /nix/var 2>/dev/null || true; mkdir -p /nix && ln -sfn /store /nix/store && ln -sfn /var /nix/var"
       echo "ENV NIX_APP_PROFILES=${P}"
+      if [ "$(gpu_driver_for "${P}")" = copy ]; then echo "ENV NIX_GPU_DRIVER_COPY=1"; fi
     } > "${appdf}"
     echo "[inner] ${P}: staged ${appdf}" >&2
   done < "${STAGE_IN}/selected.txt"

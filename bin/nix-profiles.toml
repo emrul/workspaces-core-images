@@ -480,6 +480,11 @@ pkgs = ["nixpkgs#superTuxKart", "nixpkgs#sdl3^lib"]
 [profiles.steam]
 # seccomp: bwrap — steam-run is an FHS/bwrap sandbox (nix-bwrap-run).
 seccomp = "bwrap"
+# gpu_driver: "copy" — nix-gpu-setup copies the injected GPU driver into
+# /run/opengl-driver{,-32} instead of linking it (the image carries
+# NIX_GPU_DRIVER_COPY=1): steam's buildFHSEnv rebinds /usr, so links into it
+# dangle inside the FHS. Every other profile takes the link default.
+gpu_driver = "copy"
 # nixpkgs ships steam as an FHS-wrapped derivation (its own chroot env).
 # x86_64 only; needs GPU + i386 userspace, both handled by the wrapper.
 #
