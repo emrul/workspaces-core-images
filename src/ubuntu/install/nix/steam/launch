@@ -48,6 +48,34 @@ fi
 # stack_perm). Same rationale as nix-launch.
 unset LD_LIBRARY_PATH
 
+# ── the GPU driver must be visible inside steam's FHS ───────────────────────
+# Steam reads /run/opengl-driver{,-32} inside its buildFHSEnv, which rebinds
+# /usr: a link there into /usr (or /lib*) does not resolve inside it. That is
+# nix-gpu-setup's default (it links the driver instead of copying it). The steam
+# image sets NIX_GPU_DRIVER_COPY=1, so nix-gpu-setup copies the driver at boot;
+# an image that installs or starts steam later (nix-app) has links. Refuse there,
+# plainly, instead of failing deep inside steam. Links into /nix (bound into the
+# FHS) are fine.
+driver_link_into_usr() {
+    for d in /run/opengl-driver /run/opengl-driver-32; do
+        [ -d "${d}" ] || continue
+        find "${d}" -type l 2>/dev/null
+    done | while IFS= read -r l; do
+        case "$(readlink "${l}")" in
+            /usr/*|/lib/*|/lib32/*|/lib64/*) printf '%s\n' "${l}"; break ;;
+        esac
+    done
+}
+bad_link="$(driver_link_into_usr | head -n 1)"
+if [ -n "${bad_link}" ]; then
+    msg="Steam needs the Steam image, which copies the GPU driver at boot. This session's image links the driver into /run/opengl-driver (${bad_link} -> $(readlink "${bad_link}")), and Steam's sandbox cannot follow those links. Start Steam from the Steam workspace."
+    echo "steam-launch: ${msg}" >&2
+    if command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+        zenity --error --title="Steam" --width=440 --text="${msg}" >/dev/null 2>&1 &
+    fi
+    exit 1
+fi
+
 # ── first-run splash ─────────────────────────────────────────────────────────
 # Steam's bootstrap + steamwebhelper (CEF) take ~60s (≈100s on first launch,
 # which also downloads the latest client) to draw ANY window — the blank desktop
