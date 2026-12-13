@@ -15,9 +15,9 @@
 # on NixOS `hardware.graphics` populates it; off NixOS that's what nixGL /
 # nix-gl-host do. nixpkgs' steam FHS is BUILT to read the driver + glvnd
 # egl_vendor.d from there (both arches). We publish it here from the Kasm-injected
-# host driver. CRUCIAL: copy REAL files (not symlinks to /usr/lib), because the
-# steam buildFHSEnv rebinds /usr — host-path symlinks would dangle inside the FHS,
-# whereas /run is bind-mounted through, so real files under /run stay valid. The
+# host driver, as symlinks unless the image asks for copies (publishing mode,
+# below): steam's buildFHSEnv rebinds /usr, so host-path symlinks dangle inside
+# the FHS, whereas real files under /run, which is bound through, stay valid. The
 # host has no 32-bit NVIDIA driver, so /run/opengl-driver-32 carries 32-bit mesa
 # (software llvmpipe) — enough to give a 32-bit GL client (e.g. steam's VGUI2
 # process) a working GLX visual directly, no VirtualGL required. The megadriver's
@@ -35,14 +35,33 @@ for dev in "${KASM_EGL_CARD:-}" "${KASM_RENDERD:-}"; do
     fi
 done
 
-# copy_real <dest-lib-dir> <src-dir> <name-glob>...  — deref-copy matching libs
+# Publishing mode. By default /run/opengl-driver{,-32} holds symlinks to the
+# driver files where they are (the runtime's injected NVIDIA libraries, the
+# image's i386 Mesa), so /run, often a small tmpfs (containerd: 64 MiB), stays
+# a few KB. Copying the injected NVIDIA driver took about 1 GiB of /run, more
+# than a 1 GiB tmpfs. An image whose apps read the driver inside steam's
+# buildFHSEnv sets NIX_GPU_DRIVER_COPY=1: the FHS rebinds /usr, so links into
+# it dangle there, and real files under /run (bound through) are what it needs.
+publish_mode=link
+[ "${NIX_GPU_DRIVER_COPY:-0}" = 1 ] && publish_mode=copy
+
+# publish <src> <dst>: a symlink to src's target, or a dereferenced copy.
+publish() {
+    if [ "${publish_mode}" = copy ]; then
+        cp -Lf "$1" "$2" 2>/dev/null || true
+    else
+        ln -sfn "$(readlink -f "$1")" "$2" 2>/dev/null || true
+    fi
+}
+
+# copy_real <dest-lib-dir> <src-dir> <name-glob>...  — publish matching libs
 copy_real() {
     dst="$1"; src="$2"; shift 2
     [ -d "${src}" ] || return 0
     for pat in "$@"; do
         for f in "${src}"/${pat}; do
             [ -e "${f}" ] || continue
-            cp -Lf "${f}" "${dst}/$(basename "${f}")" 2>/dev/null || true
+            publish "${f}" "${dst}/$(basename "${f}")"
         done
     done
 }
@@ -71,7 +90,7 @@ if [ -n "${nvsrc}" ] && [ ! -e "${D}/lib/libEGL_nvidia.so.0" ]; then
         [ -e "${j}" ] && cp -Lf "${j}" "${D}/share/vulkan/icd.d/" 2>/dev/null && break
     done
     chmod -R a+rX "${D}" 2>/dev/null || true
-    echo "nix-gpu-setup: published NVIDIA driver at ${D} ($(ls "${D}/lib" 2>/dev/null | wc -l) libs)" >&2
+    echo "nix-gpu-setup: published NVIDIA driver at ${D} ($(ls "${D}/lib" 2>/dev/null | wc -l) libs, ${publish_mode})" >&2
 fi
 
 # ── /run/opengl-driver-32 (32-bit): mesa software (no 32-bit NVIDIA on host) ──
@@ -88,7 +107,7 @@ if [ -d "${m32}/dri" ] && [ ! -e "${D32}/lib/libGLX_mesa.so.0" ]; then
         'libgallium*.so*' 'libdrm*.so*' 'libgbm.so*'
     copy_real "${D32}/lib/dri" "${m32}/dri" '*.so'
     [ -e /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && \
-        cp -Lf /usr/share/glvnd/egl_vendor.d/50_mesa.json "${D32}/share/glvnd/egl_vendor.d/" 2>/dev/null || true
+        publish /usr/share/glvnd/egl_vendor.d/50_mesa.json "${D32}/share/glvnd/egl_vendor.d/50_mesa.json"
     # The mesa software megadriver (llvmpipe) NEEDs libs that live OUTSIDE the
     # mesa lib dir — libLLVM (llvmpipe's compiler backend) chief among them, plus
     # libsensors, libxshmfence, and libLLVM's own chain. Without them the 32-bit
@@ -111,10 +130,10 @@ if [ -d "${m32}/dri" ] && [ ! -e "${D32}/lib/libGLX_mesa.so.0" ]; then
             ld-linux*.so.*|libBrokenLocale.so.*) continue ;;
         esac
         [ -e "${D32}/lib/${base}" ] && continue
-        cp -Lf "${src}" "${D32}/lib/${base}" 2>/dev/null || true
+        publish "${src}" "${D32}/lib/${base}"
     done
     chmod -R a+rX "${D32}" 2>/dev/null || true
-    echo "nix-gpu-setup: published 32-bit mesa at ${D32} ($(ls "${D32}/lib" 2>/dev/null | wc -l) libs)" >&2
+    echo "nix-gpu-setup: published 32-bit mesa at ${D32} ($(ls "${D32}/lib" 2>/dev/null | wc -l) libs, ${publish_mode})" >&2
 fi
 
 exit 0
