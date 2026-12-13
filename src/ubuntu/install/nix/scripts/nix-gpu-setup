@@ -77,9 +77,12 @@ done
 D=/run/opengl-driver
 if [ -n "${nvsrc}" ] && [ ! -e "${D}/lib/libEGL_nvidia.so.0" ]; then
     mkdir -p "${D}/lib" "${D}/share/glvnd/egl_vendor.d" "${D}/share/vulkan/icd.d"
+    # libnvcuvid is NVDEC, and libnvidia-encode links it: without it neither
+    # NVENC nor NVDEC loads for a Nix program, whose loader finds the driver
+    # only here (Portal's host on the GNOME image, RTX 3090, 2026-12-13).
     copy_real "${D}/lib" "${nvsrc}" \
         'libGLX_nvidia.so*' 'libEGL_nvidia.so*' 'libGLESv2_nvidia.so*' \
-        'libGLX_indirect.so*' 'libnvidia-*.so*' 'libcuda.so*'
+        'libGLX_indirect.so*' 'libnvidia-*.so*' 'libcuda.so*' 'libnvcuvid.so*'
     # glvnd EGL vendor JSON + Vulkan ICD (reference the libs by soname → found in
     # ${D}/lib). Try the usual host locations.
     for j in /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
