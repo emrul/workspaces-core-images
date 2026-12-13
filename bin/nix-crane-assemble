@@ -239,7 +239,12 @@ log "assembling fat store ${FAT_TAG}"
 fat_args=()
 det_tar base store base && fat_args+=( -f "${BLOBS}/base.tar" )
 for d in "${STAGING}"/layer-*; do [[ -d "${d}/store" ]] || continue; n="$(basename "${d}")"; det_tar "${n}" store "${n}" && fat_args+=( -f "${BLOBS}/${n}.tar" ); done
-for d in "${STAGING}"/profile-*; do [[ -d "${d}/store" ]] || continue; n="$(basename "${d}")"; det_tar "${n}" store "${n}" && fat_args+=( -f "${BLOBS}/${n}.tar" ); done
+# Profile layers: only fat-store members (fat-apps.txt, written by the inner
+# build; fat_store = false profiles stay out). An older inner build has no
+# fat-apps.txt: fall back to every profile-*, as before, and say so.
+fat_member() { [[ ! -f "${STAGING}/fat-apps.txt" ]] || grep -qxF "$1" "${STAGING}/fat-apps.txt"; }
+[[ -f "${STAGING}/fat-apps.txt" ]] || log "WARNING: no fat-apps.txt in ${STAGING}: fat store takes every profile-* (fat_store = false not applied)"
+for d in "${STAGING}"/profile-*; do [[ -d "${d}/store" ]] || continue; n="$(basename "${d}")"; fat_member "${n#profile-}" || continue; det_tar "${n}" store "${n}" && fat_args+=( -f "${BLOBS}/${n}.tar" ); done
 det_tar meta var meta && fat_args+=( -f "${BLOBS}/meta.tar" )
 fat_ref="${REG_LOCAL}/nix-store:${APP_TAG}"
 "${CRANE}" append --insecure --oci-empty-base "${fat_args[@]}" -t "${fat_ref}"

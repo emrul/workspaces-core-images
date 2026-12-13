@@ -887,6 +887,33 @@ while IFS= read -r p; do
   done < "${STAGE_IN}/closures/${p}-delta.txt"
 done < "${STAGE_IN}/selected.txt"
 
+# ── 8b. fat-store membership (fat_store = false) ───────────────────────
+# A `fat_store = false` profile is still built, partitioned and staged (its
+# per-app / resolute image and any `requires` composition need profile-<p>),
+# but it is left out of the fat store: its store layer, its /var/nix/profiles
+# entry and its _meta.json key. fat-apps.txt is the jq-free list the outer
+# nix-crane-assemble reads to pick the fat store's profile-* layers; the
+# publisher's completeness guard already skips these profiles. Until now only
+# that guard honoured the flag and every staged profile shipped in the fat
+# store (as in labs-sandbox/assured-workspaces before 2026-09-24).
+jq -r '.profiles | to_entries[] | select(.value.fat_store == false) | .key' \
+    "${STAGE_IN}/profiles.json" | sort -u > "${STAGE_IN}/fat-excluded.txt"
+grep -vxF -f "${STAGE_IN}/fat-excluded.txt" "${STAGE_IN}/selected.txt" \
+    > "${STAGE_IN}/fat-selected.txt" || true
+# A fat-store profile that requires an excluded one would activate half a
+# closure in fat-store desktops (nix-activate expands requires from _meta.json).
+while IFS= read -r p; do
+  [ -z "$p" ] && continue
+  for r in $(jq -r --arg p "$p" '.profiles[$p].requires // [] | .[]' "${STAGE_IN}/profiles.json"); do
+    if grep -qxF "$r" "${STAGE_IN}/fat-excluded.txt"; then
+      echo "[inner] FATAL: profile '$p' is in the fat store but requires '$r', which has fat_store = false" >&2
+      exit 1
+    fi
+  done
+done < "${STAGE_IN}/fat-selected.txt"
+cp "${STAGE_IN}/fat-selected.txt" "${STAGE_IN}/layers/fat-apps.txt"
+echo "[inner] fat store excludes (fat_store = false): $(grep -xF -f "${STAGE_IN}/fat-excluded.txt" "${STAGE_IN}/selected.txt" | tr '\n' ' ')" >&2
+
 # ── 9. meta layer ──────────────────────────────────────────────────────
 # Selective copy: pick only our profile entries (bootstrap + _base +
 # everything in selected.txt) plus their generation `-link` symlinks.
@@ -918,12 +945,15 @@ done
 while IFS= read -r p; do
   [ -z "$p" ] && continue
   copy_meta_profile "$p"
-done < "${STAGE_IN}/selected.txt"
+done < "${STAGE_IN}/fat-selected.txt"
 
-# _meta.json with the profile dep graph (read at runtime by nix-activate).
-jq '
-  .profiles
+# _meta.json with the profile dep graph (read at runtime by nix-activate),
+# for the fat store's profiles only.
+jq --rawfile ex "${STAGE_IN}/fat-excluded.txt" '
+  ($ex | split("\n") | map(select(. != ""))) as $excluded
+  | .profiles
   | to_entries
+  | map(select(.key as $k | $excluded | index($k) | not))
   | map({
       key: .key,
       value: {
@@ -955,7 +985,7 @@ jq '
   while IFS= read -r p; do
     [ -z "$p" ] && continue
     echo "COPY profile-${p}/store /store"
-  done < "${STAGE_IN}/selected.txt"
+  done < "${STAGE_IN}/fat-selected.txt"
   echo "COPY meta/var /var"
 } > "${STAGE_IN}/layers/Dockerfile"
 

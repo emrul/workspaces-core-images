@@ -478,6 +478,7 @@ pkgs = ["nixpkgs#luanti", "nixpkgs#sdl3^lib"]
 pkgs = ["nixpkgs#superTuxKart", "nixpkgs#sdl3^lib"]
 
 [profiles.steam]
+single_app_image = true
 # seccomp: bwrap — steam-run is an FHS/bwrap sandbox (nix-bwrap-run).
 seccomp = "bwrap"
 # gpu_driver: "copy" — nix-gpu-setup copies the injected GPU driver into
@@ -506,6 +507,8 @@ gpu_driver = "copy"
 # functional gain.
 pkgs      = ["path:/config/steam-overlay#steam-vgl"]
 platforms = ["amd64"]
+# fat_store = false: own image only, left out of the fat store (2026-12-13).
+fat_store = false
 
 # ── Trace Labs OSINT desktop (Resolute multi-store; design §2/§3) ──────
 # A DESKTOP workspace, not a single-app launch — assembled on the Resolute nix
