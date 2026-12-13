@@ -430,6 +430,12 @@ pkgs = ["nixpkgs#postman"]
 pkgs = ["nixpkgs#sublime4"]
 
 [profiles.android-studio]
+# gpu_driver: "copy" — buildFHSEnv, like steam: the emulator reads the host
+# GL/Vulkan driver inside the FHS, which rebinds /usr, so with links an NVIDIA
+# host quietly falls back to software rendering. See [profiles.steam].
+# Here it is still a fat-store profile with no image of its own, and the flag
+# rides on per-app images only: it takes effect once android-studio gets one.
+gpu_driver = "copy"
 pkgs = ["nixpkgs#android-studio"]
 
 [profiles.terraform]
@@ -484,7 +490,9 @@ seccomp = "bwrap"
 # gpu_driver: "copy" — nix-gpu-setup copies the injected GPU driver into
 # /run/opengl-driver{,-32} instead of linking it (the image carries
 # NIX_GPU_DRIVER_COPY=1): steam's buildFHSEnv rebinds /usr, so links into it
-# dangle inside the FHS. Every other profile takes the link default.
+# dangle inside the FHS. Every buildFHSEnv profile needs it (today steam and
+# android-studio, the seccomp = "bwrap" ones); every other profile takes the
+# link default.
 gpu_driver = "copy"
 # nixpkgs ships steam as an FHS-wrapped derivation (its own chroot env).
 # x86_64 only; needs GPU + i386 userspace, both handled by the wrapper.
